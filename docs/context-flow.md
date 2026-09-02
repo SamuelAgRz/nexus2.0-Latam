@@ -76,6 +76,168 @@ Summarizer), independent of the analytical path. In every case, only a team's **
 response** crosses the Society-of-Mind boundary back into the main conversation — the
 inner-team communication does not.
 
+## End-to-end process
+
+This section walks the full lifecycle of a single request, from the user's message to the
+final answer.
+
+1. **User message.** The user submits a request, which is received by the Intent
+   Clarifier.
+
+2. **Intent Clarification.** The Intent Clarifier interprets and governs the user's
+   intent. It decides what analytical work is needed and dispatches along the analytical
+   path. In parallel, it can start the **Visualization Agent** on a separate branch (see
+   step 7).
+
+3. **Ontology team.** The analytical path first enters the Ontology team, which runs its
+   sequence — **DAX Developer → Validator → Executor → DAX Result Summarizer** — to
+   resolve the ontology the request depends on. This step is **skipped** when the Intent
+   Clarifier judges that enough context is already available, in which case the flow goes
+   straight to the NSR team. Either way, the team returns only its **final response**.
+
+4. **NSR team.** The NSR team receives the Ontology team's final response (when present)
+   and runs the same sequence:
+   - **DAX Developer** builds the DAX query.
+   - **Validator** checks the query against governance rules.
+   - **Executor** runs the query and returns the raw dataset.
+   - **DAX Result Summarizer** formats the raw results into the team's final response.
+
+5. **Return of results.** The NSR team passes its **final response** back into the main
+   conversation.
+
+6. **Summarization.** The Summarizer reviews the request together with each team's final
+   response and produces the user-facing answer.
+
+7. **Visualization (parallel branch).** Independently of the analytical path, the
+   Visualization Agent renders the executed dataset to a visualization spec and feeds it
+   into the Summarizer, so the final response can include both narrative and visuals.
+
+8. **Final response.** The Summarizer's output is returned to the user, completing the
+   request.
+
+## Sequence diagram
+
+The following UML-style sequence diagram shows the same process as a message exchange
+over time, including activation bars, return messages, the Validator's approve/reject
+gate, and the two Society-of-Mind sub-processes as combined-fragment frames.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Usuario
+    participant UI as Nexus UI
+    participant IC as Intent Clarifier
+    box rgb(235,230,250) Ontology team
+        participant ODev as DAX Developer
+        participant OVal as Validator
+        participant OExe as Executor
+        participant OSum as Result Summarizer
+    end
+    box rgb(230,245,235) NSR team
+        participant NDev as DAX Developer
+        participant NVal as Validator
+        participant NExe as Executor
+        participant NSum as Result Summarizer
+    end
+    participant VIZ as Visualization Agent
+    participant SUM as Summarizer
+
+    U->>UI: Question
+    activate UI
+    UI->>IC: User request
+    activate IC
+    Note over IC: Interpret & govern intent (country + semantic governance)
+
+    opt Missing info or unsupported country
+        IC-->>UI: Clarification ("Dear User, …") / rejection
+        UI-->>U: Message (flow stops)
+    end
+
+    rect rgb(235,230,250)
+        Note over IC,OSum: Society of Minds 1 — Ontology resolution (skipped if enough context)
+        IC->>ODev: Resolve ontology (country-scoped)
+        activate ODev
+        ODev->>OVal: DAX query
+        deactivate ODev
+        activate OVal
+        alt APPROVED
+            OVal->>OExe: APPROVED
+            deactivate OVal
+            activate OExe
+            OExe->>OExe: Run query
+            OExe->>OSum: Raw results
+            deactivate OExe
+            activate OSum
+            OSum-->>IC: Ontology final response
+            deactivate OSum
+        else REQUIRES_CHANGES
+            OVal-->>ODev: REQUIRES_CHANGES [not approved]
+            deactivate OVal
+        end
+    end
+    Note over IC: Evaluate ontology → sufficient context?
+
+    rect rgb(230,245,235)
+        Note over IC,NSum: Society of Minds 2 — NSR cube retrieval
+        IC->>NDev: Analytical request + ontology context
+        activate NDev
+        NDev->>NVal: DAX query
+        deactivate NDev
+        activate NVal
+        alt APPROVED
+            NVal->>NExe: APPROVED
+            deactivate NVal
+            activate NExe
+            NExe->>NExe: Run query
+            NExe->>NSum: Raw results
+            deactivate NExe
+            activate NSum
+            NSum-->>IC: NSR final response
+            deactivate NSum
+        else REQUIRES_CHANGES
+            NVal-->>NDev: REQUIRES_CHANGES [not approved]
+            deactivate NVal
+        end
+    end
+
+    opt visualization_required && execution SUCCESS
+        NExe->>VIZ: Executed dataset
+        activate VIZ
+        VIZ-->>SUM: Plotly visualization spec
+        deactivate VIZ
+    end
+
+    IC->>SUM: Final responses (ontology + NSR)
+    activate SUM
+    SUM-->>IC: User-facing answer (headline + narrative + follow-ups)
+    deactivate SUM
+    IC-->>UI: Answer
+    deactivate IC
+    UI-->>U: Answer
+    deactivate UI
+```
+
+Reading the diagram:
+
+- **Numbered messages** — `autonumber` labels each call and return in order.
+- **Activation bars** — the thin rectangles on each lifeline show when an agent is
+  actively processing.
+- **Dashed arrows** — return messages, including the `REQUIRES_CHANGES [not approved]`
+  rejection returned by the Validator.
+- **Frames** — the two *Society of Minds* rectangles group each team's internal
+  DAX Developer → Validator → Executor → Result Summarizer exchange. The `alt` fragment
+  shows the Validator's approve/reject gate; the `opt` fragments show the skippable
+  clarification stop and the conditional visualization branch.
+
+Two caveats keep the diagram honest against the code:
+
+1. **Nexus UI** represents the presentation / system-endpoint layer that fronts the
+   user. It is not one of the agent prompts in this repository.
+2. On a `REQUIRES_CHANGES` rejection, whether the query loops back to the DAX Developer
+   for a retry or the cycle terminates is an orchestrator-level behavior that the agent
+   prompts do not explicitly specify; the prompts only define the `APPROVED` /
+   `REQUIRES_CHANGES` output tokens that the orchestrator routes on.
+
 ## Context rules
 
 ### 1. Intent Clarifier
