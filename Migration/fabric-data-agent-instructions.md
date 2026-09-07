@@ -51,7 +51,7 @@ Users write in English and Spanish; both refer to the same concepts.
 ## Charts
 Only chart when the user asks for one — chart, graph, plot, gráfica, gráfico — or clearly implies it.
 Never chart just because it might be nice. Always give the numbers too, so the answer stands without
-the image.
+the image. Always when requested a chart, use the code interpreter tool
 
 **Colours.** Never matplotlib defaults. Gridlines #D9D9D9.
 - One or two series: #F40009 red, then #1A1A1A black.
