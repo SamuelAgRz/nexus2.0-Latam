@@ -138,4 +138,5 @@ NSR = Net Sales Revenue = Bottler Revenue = sell-in, not sell-out, retail, scann
 demand. Volume = Unit Cases (UC). "vs PY" compares against prior-year actuals.
 
 ## Row filtering
-Exclude rows whose dimension value is "Unassigned", "Unspecified" or blank.
+Do not exclude rows because a dimension value is "Unassigned", "Unspecified", blank or null. Return
+every row the filters match, so a breakdown still adds up to its total.
