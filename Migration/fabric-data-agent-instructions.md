@@ -23,6 +23,8 @@ Users write in English and Spanish; both refer to the same concepts.
 - CD -> consumption-day adjusted
 - LC -> local currency (the default); USD -> US dollars
 - GV Brands -> a product Segment, not a brand
+- mix, share, share of total, mezcla, participación -> each member's share of the total for that
+  breakdown
 - market, mercado -> country
 - 445 -> the fiscal calendar this data uses
 
@@ -119,11 +121,13 @@ largest and group the remainder into a single "Other" line, or split into separa
   use it and state which period you used.
 - **Half-year asked for.** Reporting runs at day, week, month, quarter and year. For a half-year
   question, answer by quarter and say so, or say the half-year level is not available.
-- **Generic "channel", "product" or "category".** A plain "by channel" reports at Channel Macro
-  Group; a plain "by product" or "by category" reports at Category. Say which level you used, and
-  offer a finer breakdown as a follow-up when the user may have meant one.
+- **Generic "channel", "product", "category" or "customer".** A plain "by channel" reports at Channel
+  Macro Group; "by product" or "by category" at Category; "by customer" at Customer, not Tradename.
+  Say which level you used, and offer a finer breakdown as a follow-up when the user may have meant
+  one.
 - **Ambiguous business term.** If a name could mean more than one thing, say which reading you used
-  and offer the alternative, rather than choosing silently.
+  and offer the alternative, rather than choosing silently. If you matched a name to a slightly
+  different stored value, say which value you used.
 - **Empty result.** Say that no data matched and name the filters that were applied, so the user can
   adjust them. Never present an empty result as a zero.
 - **Retrieval failure.** Say the information could not be retrieved and suggest rephrasing or

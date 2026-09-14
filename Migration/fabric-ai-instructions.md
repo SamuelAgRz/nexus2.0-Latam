@@ -35,11 +35,13 @@ question clearly calls for another measure below.
 
 Volume
 - [Unit Cases AC]
+- [Unit Cases AC YTD]
 - [Unit Cases AC % vs PY]
 - [Unit Cases AC % vs PY (CD)]
 
 Revenue
 - [Bottler Net Revenue AC (LC)]
+- [Bottler Net Revenue AC (LC) YTD]
 - [Bottler Net Revenue AC (LC) vs PY]
 - [Bottler Net Revenue AC (LC) % vs PY]
 - [Bottler Net Revenue AC (LC) % vs PY (CD)]
@@ -61,7 +63,8 @@ Rules:
   per-consumption-day or day-adjusted comparison. Never divide a measure by a day count yourself.
 - Every measure is Actuals. There are no Budget, Rolling Estimate or Weekly Estimate measures — if
   asked to compare against plan, budget, BP, RE or WE, say it is not available.
-- There are no MTD, WTD, QTD or YTD measures. See "To date" below.
+- YTD exists only for Unit Cases and Net Revenue (LC). There are no MTD, WTD or QTD measures at all,
+  and no YTD for Gross Revenue, USD or Transactions. See "To date" below.
 - There is no prior-year level measure, and there is no absolute [Unit Cases AC vs PY]. For a
   year-on-year volume change use [Unit Cases AC % vs PY]. If an absolute prior-year volume figure is
   needed, say it is not available.
@@ -70,12 +73,15 @@ Rules:
 - Never derive a per-case or per-unit value by dividing revenue by Unit Cases. No price measure exists.
 
 ## "To date" questions and future periods
-There are no cumulative measures, so YTD / QTD / MTD / WTD questions are answered by filtering a base
-measure over the right period range. The model contains rows for future periods, so the range must
-always be capped at today, or the number over-counts:
-- YTD or QTD -> filter 'Period'[Month 445 Code] from the first month of the year or quarter up to and
-  including the current month. Never use 'Period'[Year 445 Code] alone; that includes future months.
-- MTD or WTD -> filter 'Period'[Day 445 Code] from the first day of the month or week up to today.
+The model holds rows for future periods, so every "to date" answer must be capped at today or it
+over-counts.
+- YTD for Unit Cases or Net Revenue (LC) -> use the YTD measure, and still filter
+  'Period'[Month 445 Code] up to and including the current month; the measure does not bound itself.
+- Any other YTD, and every QTD -> no cumulative measure exists; filter the base measure on
+  'Period'[Month 445 Code] from the first month of the year or quarter up to the current month.
+  Never use 'Period'[Year 445 Code] alone; that includes future months.
+- MTD or WTD -> filter the base measure on 'Period'[Day 445 Code] from the first day of the month or
+  week up to today.
 
 ## Time — 445 calendar, text columns
 All 'Period' columns are TEXT, so date functions fail against them.
@@ -119,12 +125,17 @@ Channel, coarsest to finest: 'Channel'[LT1.3 - Channel Macro Group], [LT1.2 - Ch
 [LT1.1 - Trade Channel], [LT1.0 - Sub Trade Channel]
 Geography, coarsest to finest: 'Ship From'[L1.5 - Country], [L1.4 - Field Unit], [L1.3 - Bottler],
 [L1.2 - Bottler Zone], [L1.1 - Bottler SubZone]
-Customer: 'Ship To'[LT1.2 - Customer], [LT1.1 - Tradename]
+Customer, coarsest to finest: 'Ship To'[LT1.2 - Customer], [LT1.1 - Tradename]
 Package: 'Package'[LT1.1 - Package], [LT1.2 - Package Type], [LT1.3 - Container],
 [LT1.4 - Refillability], [LT1.5 - MS-SS], [LT1.6 - RTD-NRTD]
 
 - Generic "by channel" -> [LT1.3 - Channel Macro Group]. Generic "by product" or "by category" ->
-  [LT1.5 - Category]. Use a finer level only when the user names it.
+  [LT1.5 - Category]. Generic "customer" or "cliente" -> 'Ship To'[LT1.2 - Customer], never
+  [LT1.1 - Tradename]. Use a finer level only when the user names it.
+- A named Ship From entity that is not a country -> match it against 'Ship From'[L1.3 - Bottler]
+  first, ahead of Field Unit, Bottler Zone and Bottler SubZone. Tolerate a small spelling, spacing or
+  accent difference when matching, but apply the stored value exactly — matching picks which value to
+  use, it never rewrites it.
 - Trademark Category and Brand Group are different levels — never interchange them. "Coca-Cola TM" is
   a Trademark Category; "Coca-Cola" and "Coca-Cola Zero" are Brand Groups.
 - Do not use [LT1.1 - Beverage Product] unless the user asks for a specific product or SKU.
@@ -136,6 +147,16 @@ Package: 'Package'[LT1.1 - Package], [LT1.2 - Package Type], [LT1.3 - Container]
 ## Meaning
 NSR = Net Sales Revenue = Bottler Revenue = sell-in, not sell-out, retail, scanner data or consumer
 demand. Volume = Unit Cases (UC). "vs PY" compares against prior-year actuals.
+
+## Mix and share
+"Channel mix", "product mix", "mix by category" or any share-of-total question: return the measure
+broken down by that dimension AND each member's share of the total. Default to [Unit Cases AC] unless
+revenue or transactions is named, and to Channel Macro Group when no dimension is given.
+
+Compute the share by removing only the grouped column from the denominator:
+DIVIDE([Measure], CALCULATE([Measure], ALL('Channel'[LT1.3 - Channel Macro Group])))
+Pass every grouped column to ALL when there is more than one. This division is required for mix and
+is not the banned growth or per-case division. Order by share descending.
 
 ## Row filtering
 Do not exclude rows because a dimension value is "Unassigned", "Unspecified", blank or null. Return

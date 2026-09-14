@@ -176,6 +176,14 @@ Summarizer can see inner-team messages.
 | Final Summarizer | last **5** outer-team messages, total |
 | Visualization Agent | outer-team context |
 
+Measured in **questions** rather than messages, the 25-message window is far smaller than it
+looks. Because the Intent Clarifier emits three routing prefixes per question (CAP-ORCH-1,
+CAP-ORCH-3), a full governed question costs **8** outer messages, so the window holds only
+**~3 questions** — 5 on the ontology-skip path with no chart. A consequence worth carrying
+into migration: on the canonical path the Final Summarizer's 5-message window does not reach
+back to the user's original question, so it composes the answer from the Intent Clarifier's
+restatement alone. See `docs/context-flow.md` §Message budget per question.
+
 ### CAP-ORCH-7 — Inner-window transitivity
 **Owner:** `ORCH` · **Source:** `docs/context-flow.md` §Context rules 3
 

@@ -272,12 +272,31 @@ those results **if they are still within the context window** (the 5-message inn
 ### 5. Summarizer
 
 The Summarizer reviews the **last 5 outer-team messages in total** (not the last 5 from
-each agent) and produces the user-facing response. A typical window is:
+each agent) and produces the user-facing response.
+
+On the **canonical path** — the full governed cycle costed out in
+[Message budget per question](#message-budget-per-question) — seven outer messages precede
+the Summarizer, so its window holds only the last five of them:
+
+1. the Ontology team response
+2. the Intent Clarifier's cube-retrieval statement
+3. the NSR team response
+4. the Visualization Agent spec
+5. the Intent Clarifier's `Summarizer` statement
+
+**The user's original question falls outside this window.** On the main path the Summarizer
+writes the user-facing answer without ever seeing the user's own wording, working instead
+from the Intent Clarifier's restatement of the intent. Anything the user expressed that the
+Intent Clarifier did not carry forward into its statement is unavailable to the agent that
+writes the final response.
+
+The shorter window fits only the **ontology-skip path** (five messages per question), where
+nothing is evicted:
 
 1. the user message
 2. the Intent Clarifier statement
-3. the Ontology team response
-4. the NSR team response
+3. the NSR team response
+4. the Intent Clarifier's `Summarizer` statement
 
 Like the Intent Clarifier, the Summarizer is an outer agent and **cannot** access the
 messages exchanged inside the Ontology or NSR inner teams — only each team's final
@@ -293,6 +312,50 @@ response.
 | Inner agents (DAX Developer, Validator, Executor, DAX Result Summarizer) | Last 5 messages within their own inner team — all earlier inner agents' responses in the window (e.g. DAX Result Summarizer sees Developer + Validator) + in-window tool results | Outer-team conversation; other teams' inner communication | Last 5 messages (within own inner team) |
 | Visualization Agent | Outer-team context | Inner-team communication | (outer-team) |
 | Summarizer | Last 5 outer-team messages (total) | Inner-team communication | Last 5 outer-team messages, total |
+
+## Message budget per question
+
+The limits above are stated in *messages*, but the operationally useful question is how
+many **user questions** fit inside them. The two are not the same: one user question costs
+several outer-team messages, because the Intent Clarifier speaks **three times** per
+question — once to route to the ontology, once to route to the cube, and once to route to
+the Summarizer. See [`intent_clarifier.md`](../prompts/nsr_system/intent_clarifier.md) §2
+(valid orchestration flow) and §22.1–22.5 (one routing prefix per response).
+
+A full governed question therefore puts **eight** messages into the outer conversation:
+
+1. the user question
+2. Intent Clarifier → `LATAM_NSR_Ontology`
+3. Ontology team final response
+4. Intent Clarifier → `NSR_LATAM_Cube_UAT`
+5. NSR team final response
+6. Visualization Agent spec
+7. Intent Clarifier → `Summarizer`
+8. Summarizer user-facing answer
+
+Against the Intent Clarifier's 25-message window:
+
+| Path | Messages / question | Questions before the window overflows |
+| --- | --- | --- |
+| Full governed — ontology + chart | 8 | ~3 |
+| Governed, no chart | 7 | ~3 |
+| Ontology skipped, chart | 6 | ~4 |
+| Ontology skipped, no chart | 5 | 5 |
+
+**The practical figure is 3–5 questions, not 25.** Typical governed traffic with charts
+leaves the Intent Clarifier roughly three questions of conversational memory.
+
+A clarification round-trip is cheaper but yields nothing analytical: the user message plus
+the Intent Clarifier's `Dear User,` response cost 2 messages and terminate the cycle
+(§Clarification Termination Rule), so a clarification-heavy conversation consumes the
+window while producing no retrieved data.
+
+> **Note on step 6.** This budget counts the Visualization Agent spec as an outer-team
+> message, which it is on either topology. Who *routes* to it is disputed between this
+> document's flowchart and the prompts — `intent_clarifier.md` lines 100–104 state the
+> Intent Clarifier does not invoke it directly and that routing happens downstream of NSR
+> DAX summarization. The prompt-level contract is the implemented one; see
+> `Migration/CAPABILITIES.md` Appendix C.1. The message count is unaffected.
 
 ## Agent prompt references
 
