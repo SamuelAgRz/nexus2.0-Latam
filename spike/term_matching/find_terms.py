@@ -3,9 +3,13 @@
 A throwaway proof that a sloppy user term can be bound to an exact column and an exact stored
 value without embeddings, without an LLM and without anything outside the standard library.
 
-All four tiers run and their results are unioned; each value is reported once, at the strongest
+All five tiers run and their results are unioned; each value is reported once, at the strongest
 tier that found it. The tier ranks a hit rather than gating the search, so "colas" returns the
 category AND its subcategories, ordered strongest first.
+
+The last tier, fuzzy_token, is deliberately weak evidence -- it fuzzy-matches a single word of a
+longer value, which is what reaches a typo like "femza" inside "MX Coca-Cola Femsa", but also
+what lets "colas" brush against "Coca-Cola". It sorts last so those never outrank a solid hit.
 
 Note this is a lookup tool, not a filter builder. It deliberately returns related values across
 levels of a hierarchy -- useful for exploring, but a downstream query can only ever pin one
@@ -55,6 +59,9 @@ class Tier(IntEnum):
     WHOLE_WORD = 2
     SUBSTRING = 3
     TOLERANT = 4
+    # Deliberately weakest: a typo matched against one word of a longer value. Sorts last so
+    # these never sit above a solid hit.
+    FUZZY_TOKEN = 5
 
     @property
     def label(self) -> str:
@@ -107,25 +114,49 @@ def strip_prefix(folded: str, prefixes: frozenset[str]) -> str:
     return folded
 
 
-def levenshtein_within(left: str, right: str, max_edits: int) -> int | None:
-    """Edit distance, or None once it is known to exceed max_edits."""
+def damerau_within(left: str, right: str, max_edits: int) -> int | None:
+    """Damerau-Levenshtein distance, or None once it is known to exceed max_edits.
+
+    Damerau rather than plain Levenshtein because swapping two adjacent characters is the most
+    common typo there is, and plain Levenshtein charges it 2 edits -- enough to put "colsa" out
+    of reach of "Colas" on a 1-edit budget.
+
+    Needs the full matrix, not a two-row rolling buffer: the transposition case reaches back two
+    rows. The strings here are short, so it costs nothing.
+    """
     if abs(len(left) - len(right)) > max_edits:
         return None
     if left == right:
         return 0
 
-    previous = list(range(len(right) + 1))
-    for i, lch in enumerate(left, start=1):
-        current = [i]
-        for j, rch in enumerate(right, start=1):
-            current.append(
-                min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (lch != rch))
-            )
-        if min(current) > max_edits:
-            return None
-        previous = current
+    rows, cols = len(left), len(right)
+    dist = [[0] * (cols + 1) for _ in range(rows + 1)]
+    for i in range(rows + 1):
+        dist[i][0] = i
+    for j in range(cols + 1):
+        dist[0][j] = j
 
-    return previous[-1] if previous[-1] <= max_edits else None
+    for i in range(1, rows + 1):
+        for j in range(1, cols + 1):
+            cost = 0 if left[i - 1] == right[j - 1] else 1
+            dist[i][j] = min(
+                dist[i - 1][j] + 1,  # deletion
+                dist[i][j - 1] + 1,  # insertion
+                dist[i - 1][j - 1] + cost,  # substitution
+            )
+            if i > 1 and j > 1 and left[i - 1] == right[j - 2] and left[i - 2] == right[j - 1]:
+                dist[i][j] = min(dist[i][j], dist[i - 2][j - 2] + 1)  # transposition
+        if min(dist[i]) > max_edits:
+            return None
+
+    return dist[rows][cols] if dist[rows][cols] <= max_edits else None
+
+
+def edit_budget(length: int) -> int | None:
+    """Edits allowed for a string of this length, or None if it is too short to fuzzy-match."""
+    if length < TOLERANT_MIN_CHARS:
+        return None
+    return TOLERANT_MAX_EDITS_LONG if length >= TOLERANT_LONG_THRESHOLD else TOLERANT_MAX_EDITS_SHORT
 
 
 # --- loading -------------------------------------------------------------------------------
@@ -212,21 +243,60 @@ def _tier_substring(term: str, records: list[Record]) -> list[Hit]:
 
 
 def _tier_tolerant(term: str, records: list[Record]) -> list[Hit]:
-    if len(term) < TOLERANT_MIN_CHARS:
-        return []  # never fuzzy-match a very short token
+    """Whole term against the whole value."""
+    max_edits = edit_budget(len(term))
+    if max_edits is None:
+        return []  # never fuzzy-match a very short term
 
-    max_edits = (
-        TOLERANT_MAX_EDITS_LONG if len(term) >= TOLERANT_LONG_THRESHOLD else TOLERANT_MAX_EDITS_SHORT
-    )
     hits = []
     for r in records:
-        distance = levenshtein_within(term, r.nopfx, max_edits)
+        distance = damerau_within(term, r.nopfx, max_edits)
         if distance is not None:
             hits.append(Hit(r, Tier.TOLERANT, f"d={distance}"))
     return hits
 
 
-_LADDER = (_tier_exact, _tier_whole_word, _tier_substring, _tier_tolerant)
+def _token_distance(term_token: str, value_tokens: tuple[str, ...]) -> int | None:
+    """Best distance from one term token to any token of the value."""
+    if term_token in value_tokens:
+        return 0  # short tokens ("la", "de") still count when they match exactly
+
+    max_edits = edit_budget(len(term_token))
+    if max_edits is None:
+        return None
+
+    best = None
+    for candidate in value_tokens:
+        distance = damerau_within(term_token, candidate, max_edits)
+        if distance is not None and (best is None or distance < best):
+            best = distance
+    return best
+
+
+def _tier_fuzzy_token(term: str, records: list[Record]) -> list[Hit]:
+    """Each term token fuzzy-matched against the value's tokens.
+
+    This is what reaches a typo buried inside a multi-word value -- "femza" can never be compared
+    against "coca cola femsa" as a whole, because the length gap alone disqualifies it.
+    """
+    term_tokens = term.split()
+    if not term_tokens:
+        return []
+
+    hits = []
+    for r in records:
+        total = 0
+        for token in term_tokens:
+            distance = _token_distance(token, r.tokens)
+            if distance is None:
+                break
+            total += distance
+        else:
+            hits.append(Hit(r, Tier.FUZZY_TOKEN, f"d={total}"))
+    return hits
+
+
+_LADDER = (_tier_exact, _tier_whole_word, _tier_substring, _tier_tolerant, _tier_fuzzy_token)
 
 
 def match(term: str, records: list[Record], country: str | None = None) -> list[Hit]:
@@ -306,6 +376,8 @@ DEMO: tuple[tuple[str, str | None, str], ...] = (
     ("cocacola", None, "spacing-insensitive substring"),
     ("corporacion rica", None, "accent- and prefix-insensitive, exact after folding"),
     ("bepenza", None, "misspelling; still emits the stored spelling"),
+    ("femza", None, "typo inside a multi-word value -- unreachable before the token tier"),
+    ("colsa", None, "transposition, the most common typo; needs Damerau not Levenshtein"),
     ("colas", None, "hierarchy breadth: the category and both its subcategories"),
     ("water", None, "same breadth, ranked exact first then whole-word"),
     ("zero", None, "whole-word at Subcategory"),
