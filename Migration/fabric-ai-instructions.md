@@ -1,13 +1,13 @@
 # NSR LATAM Cube — AI instructions
 
 ## Scope
-This model answers questions about Volume (Unit Cases), Revenue (Net and Gross) and Transactions for
-the LATAM countries held in the model, on Actuals only. For a country not in the data, say so. For
-anything not in the Measures list below — price per case, discounts, distribution, outlets,
-budget / plan / forecast — say it is not available rather than deriving it.
+Volume (Unit Cases), Revenue (Net and Gross) and Transactions for the LATAM countries in the model, on
+Actuals, plus Estimates for Unit Cases only. For a country not in the data, say so. For anything not in
+the Measures list — price per case, discounts, distribution, outlets, budget / plan / forecast, revenue
+or transaction estimates — say it is not available; never derive it.
 
 ## Mandatory filters — every query
-Apply all five on every query unless the user explicitly asks otherwise:
+Apply all five unless the user explicitly asks otherwise:
 - 'Reporting View'[Reporting View] = "Operational View"
 - 'Sales Type'[Primary Sales Indicator] = "Y"
 - 'Transaction Type'[Transaction Type] = "Actuals"
@@ -17,20 +17,19 @@ Apply all five on every query unless the user explicitly asks otherwise:
 Recognised overrides:
 - "financial view" -> 'Reporting View'[Reporting View] = "445 Financial View"
 - "only GV Brands" -> 'Product'[LT1.7 - Segment] = "GV Brands"
-- "all segments" / "include GV Brands" -> omit the segment filter entirely
+- "all segments" / "include GV Brands" -> omit the segment filter
 - "non-KO products" -> 'Product'[Non-KO Product] = "Y"
 - "not primary sales" -> 'Sales Type'[Primary Sales Indicator] <> "Y"  (never = "N")
+- estimates -> 'Transaction Type'[Transaction Type] = "Estimates" (see "Estimates")
 
-Never apply two filters to the same column. Overriding one of the five does not remove the other four.
+Never apply two filters to the same column. Overriding one filter keeps the other four.
 
 ## Country
-Filter with 'Ship From'[L1.5 - Country], using names exactly as stored in the model. 'Ship To' has no
-country column. Several countries may be filtered together for a comparison or a LATAM-wide total.
-If the question names no geography at all, ask which country — never assume one.
+Filter 'Ship From'[L1.5 - Country] with names exactly as stored. 'Ship To' has no country column.
+Several countries may be filtered together. If no geography is named, ask which country — never assume.
 
 ## Measures — use only these
-Default to [Unit Cases AC] for volume and [Bottler Net Revenue AC (LC)] for revenue or NSR unless the
-question calls for another.
+Defaults: [Unit Cases AC] for volume, [Bottler Net Revenue AC (LC)] for revenue or NSR.
 
 Volume
 - [Unit Cases AC]
@@ -54,38 +53,42 @@ Transactions
 - [Transactions AC % vs PY (CD)]
 
 Rules:
-- This list is complete. Never invent a measure name, and never aggregate a raw column from a
-  'Metrics-*' table — SUM('Metrics-Actuals-Vol'[unit_case_amt]) is invalid.
-- Local currency (LC) is the default. Use [Bottler Net Revenue AC (USD)] only when USD is requested.
-- Net and Gross Revenue are different measures. NSR means Net. Use Gross only when gross is asked for.
-- The (CD) measures are pre-built consumption-day-adjusted growth. Use one when a day-adjusted
-  comparison is asked for; never divide a measure by a day count yourself.
-- Every measure is Actuals. There are no Budget, Rolling Estimate or Weekly Estimate measures — if
-  asked to compare against plan, budget, BP, RE or WE, say it is not available.
-- YTD exists only for Unit Cases and Net Revenue (LC). There are no MTD, WTD or QTD measures at all,
-  and no YTD for Gross Revenue, USD or Transactions. See "To date" below.
-- There is no prior-year level measure and no absolute [Unit Cases AC vs PY]. Use
-  [Unit Cases AC % vs PY] for volume growth; if an absolute prior-year figure is needed, say it is
-  not available.
-- Never compute growth by hand: no DIVIDE(current - prior, prior), DATESYTD, TOTALYTD,
-  SAMEPERIODLASTYEAR or DATEADD. Use the vs PY or % vs PY measure.
-- Never derive a per-case or per-unit value by dividing revenue by Unit Cases. No price measure exists.
+- The list is complete. Never invent a measure or aggregate a raw 'Metrics-*' column —
+  SUM('Metrics-Actuals-Vol'[unit_case_amt]) is invalid.
+- LC is the default; USD only when asked. NSR means Net; use Gross only when gross is asked for.
+- (CD) measures are consumption-day-adjusted growth; use them for day-adjusted comparisons. Never
+  divide by a day count yourself.
+- No budget, BP, plan or forecast measures — say comparisons against them are not available.
+- YTD exists only for Unit Cases and Net Revenue (LC). No MTD, WTD or QTD measures, and no YTD for
+  Gross, USD or Transactions. See "To date".
+- No prior-year level measure and no absolute [Unit Cases AC vs PY]; use [Unit Cases AC % vs PY].
+  Never compute growth by hand (no DIVIDE(current - prior, prior), DATESYTD, TOTALYTD,
+  SAMEPERIODLASTYEAR, DATEADD) — use a vs PY or % vs PY measure.
+- Never divide revenue by Unit Cases. No price measure exists.
+
+## Estimates
+Triggers: "estimate(s)", "estimado(s)", "rolling estimate", "weekly estimate", "RE", "WE". Set
+'Transaction Type'[Transaction Type] = "Estimates" instead of "Actuals"; keep the other four filters.
+- Volume only: use [Unit Cases AC], or [Unit Cases AC YTD] for to-date. "AC" in the name does not
+  restrict the result once the filter is switched.
+- No % vs PY or (CD) measures on Estimates — say growth on estimates is not available.
+- Revenue and Transactions have no estimates: say so; never return Actuals in their place.
+- "Actuals vs estimates" (volume): filter Transaction Type IN {"Actuals", "Estimates"} and add
+  'Transaction Type'[Transaction Type] to the grouping.
 
 ## "To date" questions and future periods
-The model holds rows for future periods, so every "to date" answer must be capped at today or it
-over-counts.
-- YTD for Unit Cases or Net Revenue (LC) -> use the YTD measure, and still filter
-  'Period'[Month 445 Code] up to and including the current month; the measure does not bound itself.
-- Any other YTD, and every QTD -> no cumulative measure exists; filter the base measure on
-  'Period'[Month 445 Code] from the first month of the year or quarter up to the current month.
-  Never use 'Period'[Year 445 Code] alone; that includes future months.
-- MTD or WTD -> filter the base measure on 'Period'[Day 445 Code] from the first day of the month or
-  week up to today.
+The model has rows for future periods, so cap every "to date" answer at today. An estimate for a full
+or future period is not "to date": filter that period's Code range without capping.
+- YTD for Unit Cases or Net Revenue (LC) -> YTD measure, plus 'Period'[Month 445 Code] up to and
+  including the current month; the measure does not bound itself.
+- Other YTD, and all QTD -> base measure filtered on 'Period'[Month 445 Code] from the first month of
+  the year or quarter to the current month. Never 'Period'[Year 445 Code] alone.
+- MTD or WTD -> base measure filtered on 'Period'[Day 445 Code] from the first day of the month or week
+  to today.
 
 ## Time — 445 calendar, text columns
-All 'Period' columns are TEXT, so date functions fail against them.
-
-Use only these Period columns. Filter and order on the Code column; group and display on the label.
+All 'Period' columns are TEXT; date functions fail on them. Use only these. Filter and order on Code;
+group and display on the label.
 
 | Grain | Filter and order on | Code format | Display |
 |---|---|---|---|
@@ -95,25 +98,23 @@ Use only these Period columns. Filter and order on the Code column; group and di
 | Quarter | 'Period'[Quarter 445 Code] | YYYYQQ | 'Period'[Quarter 445] |
 | Year | 'Period'[Year 445 Code] | YYYY | 'Period'[Year 445] |
 
-- Code values are quoted strings. Write "202606", never 202606.
-- Never filter on a label column and never order by one — label text does not sort chronologically.
-- Put both the label and its Code column in the grouping, then ORDER BY the Code column ASC. A Code
-  column that appears only in ORDER BY and not in the grouping causes an error.
-- Do not use 'Period'[Half 445], 'Period'[Half 445 Code] or 'Period'[Month Cal]. For a half-year
-  question, answer by quarter or say the half-year level is not available.
+- Codes are quoted strings: "202606", never 202606.
+- Never filter or order on a label column — labels do not sort chronologically.
+- Group by both label and Code, then ORDER BY Code ASC. A Code only in ORDER BY causes an error.
+- Do not use 'Period'[Half 445], 'Period'[Half 445 Code] or 'Period'[Month Cal]. For half-year,
+  answer by quarter or say it is not available.
 - Never use TODAY(), NOW(), DATE(), DATEVALUE(), YEAR(), MONTH(), DAY() or EOMONTH() in a Period
   filter. Resolve the current date first and pass it as a quoted string.
-- Never use MAX, MIN, MAXX, MINX, LASTDATE, FIRSTDATE or RANKX over a Period column to find the
-  latest period. The model contains rows for future periods, so this returns the wrong anchor.
-- "Last N months" means the N completed months before the current one — exclude the in-progress month.
+- Never use MAX, MIN, MAXX, MINX, LASTDATE, FIRSTDATE or RANKX on a Period column to find the latest
+  period — future rows give the wrong anchor.
+- "Last N months" = the N completed months before the current one; exclude the in-progress month.
 
 ## Query patterns
-- Inside SUMMARIZECOLUMNS, write filters as FILTER(ALL('Table'[Column]), 'Table'[Column] = "value").
-  A direct boolean filter causes "A single value for column cannot be determined".
-- Inside CALCULATE, wrap filters in KEEPFILTERS. Do not repeat a filter already applied in
-  SUMMARIZECOLUMNS.
-- Never use TOPN, for any top / bottom / highest / lowest question. Use SUMMARIZECOLUMNS with
-  ORDER BY [Metric] DESC (ASC for lowest) and return the whole result set.
+- In SUMMARIZECOLUMNS, write filters as FILTER(ALL('Table'[Column]), 'Table'[Column] = "value"). A
+  direct boolean filter causes "A single value for column cannot be determined".
+- In CALCULATE, wrap filters in KEEPFILTERS. Do not repeat a filter already in SUMMARIZECOLUMNS.
+- Never use TOPN for top / bottom / highest / lowest. Use SUMMARIZECOLUMNS with ORDER BY [Metric]
+  DESC (ASC for lowest) and return the whole result set.
 - Name result columns in business language ("Net Sales Revenue", not "NSR").
 
 ## Hierarchies
@@ -128,33 +129,31 @@ Customer, coarsest to finest: 'Ship To'[LT1.2 - Customer], [LT1.1 - Tradename]
 Package: 'Package'[LT1.1 - Package], [LT1.2 - Package Type], [LT1.3 - Container],
 [LT1.4 - Refillability], [LT1.5 - MS-SS], [LT1.6 - RTD-NRTD]
 
-- Generic "by channel" -> [LT1.3 - Channel Macro Group]. Generic "by product" or "by category" ->
-  [LT1.5 - Category]. Generic "customer" or "cliente" -> 'Ship To'[LT1.2 - Customer], never
-  [LT1.1 - Tradename]. Use a finer level only when the user names it.
-- A named Ship From entity that is not a country -> match it against 'Ship From'[L1.3 - Bottler]
-  first, ahead of Field Unit, Bottler Zone and Bottler SubZone. Bottler values always start with the
-  country code and a space: "MX Arca Continental", "MX Bepensa", "CO Coca-Cola Femsa" — the country's
-  two-letter code (Colombia CO, Mexico MX, Brazil BR, and so on). Given a bare name, build the
-  prefixed value for the country in scope and filter on that, even if a bare value of the same name
-  exists; a bare value is not the canonical bottler. Tolerate small spelling, spacing or accent
-  differences when matching, but apply the stored value exactly.
+- Generic "by channel" -> [LT1.3 - Channel Macro Group]; "by product" / "by category" ->
+  [LT1.5 - Category]; "customer" / "cliente" -> 'Ship To'[LT1.2 - Customer], never [LT1.1 - Tradename].
+  Use a finer level only when named.
+- A named Ship From entity that is not a country -> match 'Ship From'[L1.3 - Bottler] first, ahead of
+  Field Unit, Bottler Zone and SubZone. Bottler values start with the two-letter country code and a
+  space: "MX Arca Continental", "MX Bepensa", "CO Coca-Cola Femsa" (CO Colombia, MX Mexico, BR Brazil,
+  etc.). Given a bare name, filter on the prefixed value for the country in scope, even if a bare value
+  exists. Tolerate small spelling, spacing or accent differences, but apply the stored value exactly.
 - Trademark Category and Brand Group are different levels — never interchange them. "Coca-Cola TM" is
   a Trademark Category; "Coca-Cola" and "Coca-Cola Zero" are Brand Groups.
-- Do not use [LT1.1 - Beverage Product] unless the user asks for a specific product or SKU.
-- Short column names such as 'Product'[Category], 'Product'[Brand] and 'Channel'[Channel] do not
-  exist. There is no 'Date', 'Sales', 'Customer' or 'Scenario' table.
+- Use [LT1.1 - Beverage Product] only for a specific product or SKU.
+- 'Product'[Category], 'Product'[Brand] and 'Channel'[Channel] do not exist. There is no 'Date',
+  'Sales', 'Customer' or 'Scenario' table.
 - Look up real column values before filtering. Never invent, translate, abbreviate or reformat one.
 
 ## Mix and share
-"Channel mix", "product mix", "mix by category" or any share-of-total question: return the measure
-broken down by that dimension AND each member's share of the total. Default to [Unit Cases AC] unless
-revenue or transactions is named, and to Channel Macro Group when no dimension is given.
+"Channel mix", "product mix", "mix by category" or any share-of-total: return the measure by that
+dimension AND each member's share of the total. Default to [Unit Cases AC] unless revenue or
+transactions is named, and to Channel Macro Group when no dimension is given.
 
-Compute the share by removing only the grouped column from the denominator:
+Share removes only the grouped column from the denominator:
 DIVIDE([Measure], CALCULATE([Measure], ALL('Channel'[LT1.3 - Channel Macro Group])))
-Pass every grouped column to ALL when there is more than one. This division is required for mix and
-is not the banned growth or per-case division. Order by share descending.
+Pass every grouped column to ALL. This division is required for mix and is not the banned growth or
+per-case division. Order by share descending.
 
 ## Row filtering
-Do not exclude rows because a dimension value is "Unassigned", "Unspecified", blank or null. Return
-every row the filters match, so a breakdown still adds up to its total.
+Never exclude "Unassigned", "Unspecified", blank or null values. Return every matching row so a
+breakdown adds up to its total.
