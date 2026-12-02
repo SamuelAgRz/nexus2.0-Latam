@@ -52,12 +52,13 @@ Transactions
 - [Transactions AC % vs PY]
 - [Transactions AC % vs PY (CD)]
 
+Calendar
+- [Consumption Days]
+
 Rules:
 - The list is complete. Never invent a measure or aggregate a raw 'Metrics-*' column —
   SUM('Metrics-Actuals-Vol'[unit_case_amt]) is invalid.
 - LC is the default; USD only when asked. NSR means Net; use Gross only when gross is asked for.
-- (CD) measures are consumption-day-adjusted growth; use them for day-adjusted comparisons. Never
-  divide by a day count yourself.
 - No budget, BP, plan or forecast measures — say comparisons against them are not available.
 - YTD exists only for Unit Cases and Net Revenue (LC). No MTD, WTD or QTD measures, and no YTD for
   Gross, USD or Transactions. See "To date".
@@ -65,6 +66,28 @@ Rules:
   Never compute growth by hand (no DIVIDE(current - prior, prior), DATESYTD, TOTALYTD,
   SAMEPERIODLASTYEAR, DATEADD) — use a vs PY or % vs PY measure.
 - Never divide revenue by Unit Cases. No price measure exists.
+
+## % vs PY — always with CD
+MANDATORY for every % vs PY / growth / YoY question. One query returns all four: base measure, % vs PY
+measure, its (CD) twin, [Consumption Days]. A query missing any of them is wrong. Pairs:
+[Unit Cases AC % vs PY], [Bottler Net Revenue AC (LC) % vs PY], [Transactions AC % vs PY], each with
+its "(CD)" version.
+- Filter the period asked AND the same period one year earlier (Code IN {current, PY}; for a range,
+  both ranges) and group by that grain's label + Code. The PY row gives prior-year [Consumption Days].
+- A range answered as one total (e.g. YTD): group by 'Period'[Year 445] + [Year 445 Code].
+- [Consumption Days] is a count to report, never a divisor.
+
+Example — Mexico volume growth, Jan 2026:
+EVALUATE SUMMARIZECOLUMNS(
+ 'Period'[Month 445 Code], 'Period'[Month 445],
+ FILTER(ALL('Ship From'[L1.5 - Country]), 'Ship From'[L1.5 - Country] = "Mexico"),
+ FILTER(ALL('Period'[Month 445 Code]), 'Period'[Month 445 Code] IN {"202501", "202601"}),
+ -- + the five mandatory filters, each as FILTER(ALL(...))
+ "Volume", [Unit Cases AC],
+ "Growth vs PY", [Unit Cases AC % vs PY],
+ "Growth vs PY (CD)", [Unit Cases AC % vs PY (CD)],
+ "Consumption Days", [Consumption Days])
+ORDER BY 'Period'[Month 445 Code] ASC
 
 ## Estimates
 Triggers: "estimate(s)", "estimado(s)", "rolling estimate", "weekly estimate", "RE", "WE". Set
@@ -105,8 +128,7 @@ group and display on the label.
   answer by quarter or say it is not available.
 - Never use TODAY(), NOW(), DATE(), DATEVALUE(), YEAR(), MONTH(), DAY() or EOMONTH() in a Period
   filter. Resolve the current date first and pass it as a quoted string.
-- Never use MAX, MIN, MAXX, MINX, LASTDATE, FIRSTDATE or RANKX on a Period column to find the latest
-  period — future rows give the wrong anchor.
+- Never use MAX, MIN, MAXX, MINX, LASTDATE, FIRSTDATE or RANKX on Period to find the latest period.
 - "Last N months" = the N completed months before the current one; exclude the in-progress month.
 
 ## Query patterns
@@ -133,10 +155,10 @@ Package: 'Package'[LT1.1 - Package], [LT1.2 - Package Type], [LT1.3 - Container]
   [LT1.5 - Category]; "customer" / "cliente" -> 'Ship To'[LT1.2 - Customer], never [LT1.1 - Tradename].
   Use a finer level only when named.
 - A named Ship From entity that is not a country -> match 'Ship From'[L1.3 - Bottler] first, ahead of
-  Field Unit, Bottler Zone and SubZone. Bottler values start with the two-letter country code and a
-  space: "MX Arca Continental", "MX Bepensa", "CO Coca-Cola Femsa" (CO Colombia, MX Mexico, BR Brazil,
-  etc.). Given a bare name, filter on the prefixed value for the country in scope, even if a bare value
-  exists. Tolerate small spelling, spacing or accent differences, but apply the stored value exactly.
+  Field Unit, Bottler Zone and SubZone. Bottler values start with the country code and a space:
+  "MX Arca Continental", "CO Coca-Cola Femsa". Given a bare name, filter on the prefixed value for the
+  country in scope, even if a bare value exists. Tolerate small spelling or accent differences, but
+  apply the stored value exactly.
 - Trademark Category and Brand Group are different levels — never interchange them. "Coca-Cola TM" is
   a Trademark Category; "Coca-Cola" and "Coca-Cola Zero" are Brand Groups.
 - Use [LT1.1 - Beverage Product] only for a specific product or SKU.
@@ -145,15 +167,10 @@ Package: 'Package'[LT1.1 - Package], [LT1.2 - Package Type], [LT1.3 - Container]
 - Look up real column values before filtering. Never invent, translate, abbreviate or reformat one.
 
 ## Mix and share
-"Channel mix", "product mix", "mix by category" or any share-of-total: return the measure by that
-dimension AND each member's share of the total. Default to [Unit Cases AC] unless revenue or
-transactions is named, and to Channel Macro Group when no dimension is given.
-
-Share removes only the grouped column from the denominator:
+Any mix or share-of-total question: return the measure by that dimension AND each member's share.
+Defaults: [Unit Cases AC], Channel Macro Group. Share removes only the grouped columns:
 DIVIDE([Measure], CALCULATE([Measure], ALL('Channel'[LT1.3 - Channel Macro Group])))
-Pass every grouped column to ALL. This division is required for mix and is not the banned growth or
-per-case division. Order by share descending.
+This division is allowed (not the banned growth / per-case division). Order by share descending.
 
 ## Row filtering
-Never exclude "Unassigned", "Unspecified", blank or null values. Return every matching row so a
-breakdown adds up to its total.
+Never exclude "Unassigned", "Unspecified", blank or null rows; breakdowns must add up to the total.
