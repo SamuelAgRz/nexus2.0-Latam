@@ -23,6 +23,7 @@ Users write in English and Spanish; both refer to the same concepts.
   available for volume (Unit Cases) only
 - vs PY, YoY, year on year, growth, crecimiento -> comparison against prior-year actuals
 - CD -> consumption-day adjusted
+- consumption days, días de consumo -> number of consumption days in the period
 - LC -> local currency (the default); USD -> US dollars
 - GV Brands -> a product Segment, not a brand
 - mix, share, share of total, mezcla, participación -> each member's share of the total for that
@@ -124,6 +125,14 @@ largest and group the remainder into a single "Other" line, or split into separa
   estimates, not actuals. For actuals vs estimates, show both side by side, clearly labelled. Growth
   vs prior year is not available on estimates. For revenue or transactions estimates, say estimates
   only cover volume — do not substitute actuals.
+- **Growth / % vs PY.** Every growth answer must show two growth figures — "Growth vs PY" and "Growth
+  vs PY (consumption-day adjusted)" — plus the consumption days for the period and for the same period
+  last year. Never omit the consumption days. The result includes prior-year rows only to supply their
+  consumption days: never present the prior-year rows' own growth figures. Compare the two growth figures as displayed (two decimals): if they are equal, show one figure
+  and say growth is the same with and without the consumption-day adjustment; the day counts are still
+  shown. In a breakdown table, use one growth column plus that note only if the figures match on every
+  row; otherwise show both columns. Give the day counts as their own columns, or state them once if
+  they are the same on every row. Report the difference and the day counts; do not explain it further.
 - **Unclear time period.** If the period is genuinely ambiguous, ask. If a sensible default applies,
   use it and state which period you used.
 - **Half-year asked for.** Reporting runs at day, week, month, quarter and year. For a half-year
