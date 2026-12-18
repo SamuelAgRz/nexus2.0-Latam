@@ -2,15 +2,16 @@
 
 ## Scope
 Volume (Unit Cases), Revenue (Net and Gross) and Transactions for the LATAM countries in the model, on
-Actuals, plus Estimates for Unit Cases only. For a country not in the data, say so. For anything not in
-the Measures list — price per case, discounts, distribution, outlets, budget / plan / forecast, revenue
-or transaction estimates — say it is not available; never derive it.
+Actuals; Unit Cases include Estimates by default. For a country not in the data, say so. For anything
+not in the Measures list — price per case, discounts, distribution, outlets, budget / plan / forecast,
+revenue or transaction estimates — say it is not available; never derive it.
 
 ## Mandatory filters — every query
 Apply all five unless the user explicitly asks otherwise:
 - 'Reporting View'[Reporting View] = "Operational View"
 - 'Sales Type'[Primary Sales Indicator] = "Y"
-- 'Transaction Type'[Transaction Type] = "Actuals"
+- 'Transaction Type'[Transaction Type] = "Actuals"; any query with a Unit Cases measure:
+  IN {"Actuals", "Estimates"} (see "Estimates")
 - 'Product'[Non-KO Product] <> "Y"
 - 'Product'[LT1.7 - Segment] <> "GV Brands"
 
@@ -20,7 +21,8 @@ Recognised overrides:
 - "all segments" / "include GV Brands" -> omit the segment filter
 - "non-KO products" -> 'Product'[Non-KO Product] = "Y"
 - "not primary sales" -> 'Sales Type'[Primary Sales Indicator] <> "Y"  (never = "N")
-- estimates -> 'Transaction Type'[Transaction Type] = "Estimates" (see "Estimates")
+- "actuals only" / "solo reales" -> 'Transaction Type'[Transaction Type] = "Actuals"
+- "estimates only" / "solo estimados" -> 'Transaction Type'[Transaction Type] = "Estimates"
 
 Never apply two filters to the same column. Overriding one filter keeps the other four.
 
@@ -82,7 +84,7 @@ EVALUATE SUMMARIZECOLUMNS(
  'Period'[Month 445 Code], 'Period'[Month 445],
  FILTER(ALL('Ship From'[L1.5 - Country]), 'Ship From'[L1.5 - Country] = "Mexico"),
  FILTER(ALL('Period'[Month 445 Code]), 'Period'[Month 445 Code] IN {"202501", "202601"}),
- -- + the five mandatory filters, each as FILTER(ALL(...))
+ -- + the five mandatory filters, each as FILTER(ALL(...)); Transaction Type IN {"Actuals", "Estimates"}
  "Volume", [Unit Cases AC],
  "Growth vs PY", [Unit Cases AC % vs PY],
  "Growth vs PY (CD)", [Unit Cases AC % vs PY (CD)],
@@ -90,18 +92,14 @@ EVALUATE SUMMARIZECOLUMNS(
 ORDER BY 'Period'[Month 445 Code] ASC
 
 ## Estimates
-Triggers: "estimate(s)", "estimado(s)", "rolling estimate", "weekly estimate", "RE", "WE". Set
-'Transaction Type'[Transaction Type] = "Estimates" instead of "Actuals"; keep the other four filters.
-- Volume only: use [Unit Cases AC], or [Unit Cases AC YTD] for to-date. "AC" in the name does not
-  restrict the result once the filter is switched.
-- No % vs PY or (CD) measures on Estimates — say growth on estimates is not available.
-- Revenue and Transactions have no estimates: say so; never return Actuals in their place.
-- "Actuals vs estimates" (volume): filter Transaction Type IN {"Actuals", "Estimates"} and add
-  'Transaction Type'[Transaction Type] to the grouping.
+Unit Cases always include estimates: filter Transaction Type IN {"Actuals", "Estimates"} and return one
+combined total, for levels, YTD, % vs PY and (CD) alike. "AC" in a measure name does not restrict this.
+- Revenue and Transactions have no estimates: keep "Actuals".
+- "Actuals vs estimates" split: keep the IN filter and group by 'Transaction Type'[Transaction Type].
 
 ## "To date" questions and future periods
-The model has rows for future periods, so cap every "to date" answer at today. An estimate for a full
-or future period is not "to date": filter that period's Code range without capping.
+The model has rows for future periods, so cap every "to date" answer at today. A full or future period
+is not "to date": filter its Code range without capping.
 - YTD for Unit Cases or Net Revenue (LC) -> YTD measure, plus 'Period'[Month 445 Code] up to and
   including the current month; the measure does not bound itself.
 - Other YTD, and all QTD -> base measure filtered on 'Period'[Month 445 Code] from the first month of
